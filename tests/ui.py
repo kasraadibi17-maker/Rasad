@@ -1,0 +1,120 @@
+from pathlib import Path
+import shutil
+import sys
+from playwright.sync_api import sync_playwright,expect
+
+base=Path(__file__).parent.parent
+out=base/'test-results'
+out.mkdir(exist_ok=True)
+errors=[]
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=shutil.which("chromium"),headless=True)
+    p=browser.new_page(viewport={"width":1350,"height":860},locale="fa-IR")
+    p.set_default_timeout(4000)
+    p.on("pageerror",lambda e: errors.append(str(e)))
+    p.on("console",lambda msg:errors.append(msg.text) if msg.type=="error" else None)
+    def serve(route):
+        path=route.request.url.split("rasad.test/")[-1] or "index.html"
+        route.fulfill(path=base/"dist"/path)
+    p.route("http://rasad.test/**",serve)
+    p.add_init_script(path=base/"tests"/"fixture.js")
+    def wait_js(predicate,timeout=5000):
+        for _ in range(timeout//50):
+            if p.evaluate(predicate): return
+            p.wait_for_timeout(50)
+        raise TimeoutError(predicate,errors)
+    p.goto("http://rasad.test/")
+    row=p.locator('.proc .row')
+    expect(row).to_have_count(20)
+    wait_js('window.testTick>=61',timeout=15000)
+    p.evaluate("document.fonts.ready")
+    def shot(name):
+        p.wait_for_timeout(220)
+        p.screenshot(path=out/(name+'.png'))
+    def check_layout():
+        overflow=p.evaluate("Array.from(document.querySelectorAll('#app,.proc,.card,header,.toolbar,.procgrid,.body,.nav')).filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>[x.className,x.scrollWidth,x.clientWidth])")
+        assert not overflow, overflow[:4]
+    def resize(w,h):
+        p.set_viewport_size(dict(width=w,height=h))
+        p.wait_for_timeout(120)
+        check_layout()
+    def btn(name):
+        return p.get_by_role('button',name=name,exact=True)
+    shot("rasad-fa")
+    for w,h in [(780,540),(960,600),(1081,720),(1366,768),(1920,1080),(1350,860)]:
+        resize(w,h)
+        if w==780:shot("small")
+    btn("گروه‌بندی براساس نام").click()
+    expect(row).to_have_count(19)
+    p.locator('.fold').first.click()
+    expect(row).to_have_count(21)
+    btn("ساختار درختی").click()
+    p.locator('.fold').first.click()
+    expect(row).to_have_count(1)
+    btn("فهرست").click()
+    p.keyboard.press("Control+k")
+    p.keyboard.type("Blender")
+    expect(row).to_have_count(1)
+    p.keyboard.press("Escape")
+    row.first.click()
+    p.locator("dialog").wait_for()
+    shot("details")
+    btn("پایان پردازش").click()
+    btn("لغو").click()
+    assert not p.evaluate('actions.length')
+    p.keyboard.press('Escape')
+    p.locator('.card.cpu').click()
+    shot('performance')
+    for k in ['ram','gpu','disk','net']:
+        p.locator(".card."+k).click()
+        p.locator('.perf.'+k).wait_for()
+    btn("تنظیمات").click()
+    shot("settings")
+    btn("انتخاب رصد به‌عنوان پیش‌فرض").click()
+    btn("لغو").click()
+    assert not p.evaluate('actions.length')
+    btn("English").click()
+    btn("Set Rasad as default").click()
+    btn("Continue").click()
+    btn("Restore Windows Task Manager").click()
+    btn("Continue").click()
+    btn("Set Rasad as default").wait_for()
+    btn("Processes").click()
+    shot("rasad-en")
+    btn("Toggle theme").click()
+    shot("light")
+    for w,h in [(780,540),(951,605),(1081,720),(1221,800),(1350,860)]:
+        resize(w,h)
+    btn("Pause").click()
+    btn("Export CSV").click()
+    wait_js('window.exported?.length===21')
+    row.first.click()
+    p.locator('dialog select').select_option('below')
+    btn("Change priority").click()
+    btn("Change priority").click()
+    wait_js("actions.includes('below')")
+    row.first.click()
+    btn("End process").click()
+    btn("End process").click()
+    expect(row).to_have_count(19)
+    btn("Activity log").click()
+    expect(p.locator('tbody')).to_contain_text("Blender")
+    btn("Users").click()
+    expect(p.locator('tbody')).to_contain_text("Admin")
+    btn("View session processes").click()
+    expect(row).to_have_count(19)
+    btn("Connections").click()
+    expect(p.locator('tbody')).to_contain_text("ESTABLISHED")
+    btn("Startup apps").click()
+    expect(p.locator('tbody')).to_contain_text("OneDrive")
+    btn("Services").click()
+    btn("Start").click()
+    p.locator('dialog').get_by_text('Start',exact=True).click()
+    wait_js("actions.includes('service')")
+    btn("Resume").click()
+    btn("Run new task").click()
+    wait_js("actions.includes('run')")
+    print("Mocked bridge actions",p.evaluate("actions"))
+    assert not errors,errors[:4]
+    print("UI checks passed")
+    browser.close()
