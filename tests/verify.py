@@ -19,11 +19,13 @@ for filename, level in binaries.items():
     assert b'requestedExecutionLevel level="' + level + b'"' in data, filename
     assert b'PerMonitorV2' in data or b'permonitorv2' in data
     assert 'Rasad'.encode('utf-16le') in data
+    assert "1.1.0".encode("utf-16le") in data
     if filename == "Rasad.exe":
         for path in (root / "dist").rglob("*"):
             if path.is_file():
                 assert path.read_bytes() in data, path
         assert b"DESKTOP-ORBIT" not in data
+        assert b"ChangeStartup" in data and b"startup-verify" in data
     else:
         assert b'wailsapp/go-webview2' not in data
     print(filename, len(data), level.decode(), hashlib.sha256(data).hexdigest())

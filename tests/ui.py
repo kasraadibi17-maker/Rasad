@@ -1,6 +1,5 @@
 from pathlib import Path
 import shutil
-import sys
 from playwright.sync_api import sync_playwright,expect
 
 base=Path(__file__).parent.parent
@@ -10,7 +9,7 @@ errors=[]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=shutil.which("chromium"),headless=True)
     p=browser.new_page(viewport={"width":1350,"height":860},locale="fa-IR")
-    p.set_default_timeout(4000)
+    p.set_default_timeout(7000)
     p.on("pageerror",lambda e: errors.append(str(e)))
     p.on("console",lambda msg:errors.append(msg.text) if msg.type=="error" else None)
     def serve(route):
@@ -68,6 +67,26 @@ with sync_playwright() as pw:
     for k in ['ram','gpu','disk','net']:
         p.locator(".card."+k).click()
         p.locator('.perf.'+k).wait_for()
+    btn("برنامه‌های آغازین").click()
+    start_rows=p.locator("table.startup tbody tr")
+    expect(start_rows).to_have_count(8)
+    shot("startup-fa")
+    for w,h in [(780,540),(960,600),(1350,860)]:
+        resize(w,h)
+        assert p.locator("table.startup").evaluate("t=>t.clientWidth<=t.parentElement.clientWidth+1")
+        if w==780: shot("startup-small")
+    btn("غیرفعال کردن · OneDrive").click()
+    shot("startup-confirm")
+    btn("لغو").click()
+    assert p.evaluate("window.startupCalls")==[]
+    btn("غیرفعال کردن · OneDrive").click()
+    btn("غیرفعال کردن").click()
+    expect(start_rows.first.locator(".autorun-state")).to_have_text("غیرفعال")
+    expect(start_rows.nth(6).locator(".autorun-state")).to_have_text("غیرفعال")
+    start_rows.first.get_by_role("button").click()
+    btn("فعال کردن").click()
+    expect(start_rows.first.locator(".autorun-state")).to_have_text("فعال")
+    assert p.evaluate("window.startupCalls")==[["rev0",False],["rev0x",True]]
     btn("تنظیمات").click()
     shot("settings")
     btn("انتخاب رصد به‌عنوان پیش‌فرض").click()
@@ -107,6 +126,37 @@ with sync_playwright() as pw:
     expect(p.locator('tbody')).to_contain_text("ESTABLISHED")
     btn("Startup apps").click()
     expect(p.locator('tbody')).to_contain_text("OneDrive")
+    shot("startup-en")
+    expect(start_rows).to_have_count(8)
+    btn("Disable · Cloud Sync").click()
+    expect(p.locator("dialog")).to_contain_text("administrator approval")
+    p.evaluate("window.startupError='startup-cancel'")
+    btn("Disable").click()
+    expect(p.locator("dialog")).to_have_count(0)
+    expect(start_rows.nth(5).locator(".autorun-state")).to_have_text("Enabled")
+    p.evaluate("window.startupError='startup-denied'")
+    btn("Disable · Cloud Sync").click()
+    btn("Disable").click()
+    expect(p.get_by_role("alert")).to_contain_text("Windows denied access")
+    p.keyboard.press("Escape")
+    p.evaluate("window.startupError=''")
+    btn("Disable · Cloud Sync").click()
+    btn("Disable").click()
+    expect(start_rows.nth(5).locator(".autorun-state")).to_have_text("Disabled")
+    btn("Disable · Telegram Desktop.lnk").click()
+    p.evaluate("window.startupList[2].Revision='changed-after-prompt'")
+    btn("Disable").click()
+    expect(p.get_by_role("alert")).to_contain_text("entry changed")
+    p.keyboard.press("Escape")
+    p.locator("select").select_option(label="Enabled")
+    expect(start_rows).to_have_count(3)
+    btn("Disable · Telegram Desktop.lnk").click()
+    btn("Disable").click()
+    expect(start_rows).to_have_count(2)
+    p.locator("select").select_option(label="Unknown")
+    expect(start_rows).to_have_count(1)
+    btn("Windows").click()
+    wait_js("actions.includes('startup')")
     btn("Services").click()
     btn("Start").click()
     p.locator('dialog').get_by_text('Start',exact=True).click()

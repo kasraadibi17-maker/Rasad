@@ -22,9 +22,10 @@ import (
 var assets embed.FS
 
 type App struct {
-	ctx     context.Context
-	mu      sync.Mutex
-	monitor collector
+	ctx       context.Context
+	mu        sync.Mutex
+	monitor   collector
+	startupMu sync.Mutex
 }
 
 func wide(s string) *uint16 { return w.StringToUTF16Ptr(s) }
@@ -50,6 +51,9 @@ func initialSize() (int, int) {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == startupPromptFlag {
+		os.Exit(startupPrompt(os.Args[2:]))
+	}
 	if integrationDialog() {
 		return
 	}

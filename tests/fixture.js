@@ -45,6 +45,56 @@ let n = 0;
 let state = "windows";
 let ended = new Set();
 window.actions = [];
+window.startupCalls = [];
+window.startupList = [
+  [
+    "OneDrive",
+    "Run",
+    "user",
+    "enabled",
+    '"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe" /background',
+  ],
+  ["Spotify", "Run", "user", "disabled", "Spotify.exe /autostart"],
+  [
+    "Telegram Desktop.lnk",
+    "Startup",
+    "user",
+    "enabled",
+    "C:\\Users\\Test\\Start Menu\\Programs\\Startup\\Telegram Desktop.lnk",
+  ],
+  ["Discord", "Run", "user", "disabled", "Discord.exe --start-minimized"],
+  [
+    "Realtek Audio",
+    "Run",
+    "all",
+    "enabled",
+    "C:\\Windows\\System32\\RtkAudUService64.exe -background",
+  ],
+  [
+    "Cloud Sync",
+    "Run32",
+    "all",
+    "enabled",
+    "C:\\Program Files (x86)\\Cloud Sync\\Sync.exe",
+  ],
+  ["OneDrive", "Run", "all", "disabled", "OneDrive.exe"],
+  [
+    "Printer Utility.lnk",
+    "Startup",
+    "all",
+    "unknown",
+    "C:\\ProgramData\\Start Menu\\Programs\\Startup\\Printer Utility.lnk",
+  ],
+].map(([Name, Source, Scope, State, Command], i) => ({
+  Name,
+  Source,
+  Scope,
+  Command,
+  State,
+  NeedsAdmin: Scope === "all",
+  Revision: State === "unknown" ? "" : "rev" + i,
+}));
+
 window.go = {
   main: {
     App: {
@@ -167,15 +217,15 @@ window.go = {
           PID: 1632,
         },
       ],
-      StartupItems: async () => [
-        {
-          Source: "Run",
-          Name: "OneDrive",
-          State: "enabled",
-          Command: "OneDrive.exe",
-          Scope: "user",
-        },
-      ],
+      StartupItems: async () => structuredClone(window.startupList),
+      ChangeStartup: async (revision, enable) => {
+        window.startupCalls.push([revision, enable]);
+        if (window.startupError) throw window.startupError;
+        const item = window.startupList.find((i) => i.Revision === revision);
+        if (!item) throw "startup-changed";
+        item.State = enable ? "enabled" : "disabled";
+        item.Revision += "x";
+      },
       DefaultState: async () => state,
       RequestDefault: async (enable) => {
         window.actions.push("request");

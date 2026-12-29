@@ -22,6 +22,7 @@ import {
   size,
 } from "./types";
 import { Empty, Button } from "./ui";
+import { StartupRow, StartupDialog, startupLabel } from "./startup";
 import { Confirm } from "./processes";
 
 type ToolsPage = "users" | "services" | "startup" | "network" | "history";
@@ -62,6 +63,11 @@ export function Tools({
   interval: number;
 }) {
   const [items, set] = useState<Partial<Records>>({});
+  const [selectedStartup, selectStartup] = useState<StartupItem>();
+  const openWindows = () =>
+    api()
+      .OpenTool(page)
+      .catch((e) => notify(String(e)));
   const [confirm, ask] = useState<Service>();
   const [error, setError] = useState("");
   const [collectedAt, time] = useState(0);
@@ -152,8 +158,8 @@ export function Tools({
     ),
     network: t("اتصال‌ها و درگاه‌های محلی", "Connections and local ports"),
     startup: t(
-      "کلیدهای Run و پوشه‌های Startup",
-      "Run keys and Startup folders",
+      "تغییرات از ورود بعدی اعمال می‌شوند.",
+      "Changes take effect at next sign-in.",
     ),
     history: t(
       "تا ۱۰۰۰ تغییر آخر بین نمونه‌های این نشست",
@@ -171,6 +177,7 @@ export function Tools({
     sessionID?: number;
     p?: Proc;
     service?: Service;
+    startup?: StartupItem;
   };
   let rows: Row[] = [];
   let options: string[] = [];
@@ -214,21 +221,19 @@ export function Tools({
       group: r.Protocol.slice(0, 3),
     }));
   } else if (page === "startup") {
-    const states: Record<string, string> = {
-      enabled: t("فعال", "Enabled"),
-      disabled: t("غیرفعال", "Disabled"),
-      unknown: t("نامشخص", "Unknown"),
-    };
-    options = Object.values(states);
+    options = ["enabled", "disabled", "unknown"].map((v) => startupLabel(t, v));
     rows = (items.startup || []).map((r) => ({
       line: [
         r.Name,
         r.Source,
-        r.Scope === "user" ? t("کاربر", "User") : t("همه", "All"),
-        states[r.State],
+        r.Scope === "user"
+          ? t("حساب من", "My account")
+          : t("همهٔ کاربران", "All users"),
+        startupLabel(t, r.State),
         r.Command,
       ],
-      group: states[r.State],
+      group: startupLabel(t, r.State),
+      startup: r,
     }));
   } else if (page === "services") {
     options = [tState[4], tState[1]];
@@ -276,14 +281,7 @@ export function Tools({
           ))}
         </select>
         {(page === "startup" || page === "services") && (
-          <button
-            className="btn trimmed"
-            onClick={() =>
-              api()
-                .OpenTool(page)
-                .catch((e) => notify(String(e)))
-            }
-          >
+          <button className="btn trimmed" onClick={openWindows}>
             {t("مدیریت در ویندوز", "Manage in Windows")}
             <ExternalLink />
           </button>
@@ -309,21 +307,32 @@ export function Tools({
           <table className={page}>
             <thead>
               <tr>
-                {names[page].map((n) => (
+                {(page === "startup"
+                  ? names.startup.slice(0, 4)
+                  : names[page]
+                ).map((n) => (
                   <th key={n}>{n}</th>
                 ))}
-                {page !== "startup" && <th />}
+                <th>{page === "startup" ? t("عملیات", "Action") : null}</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map(({ line, service, p, sessionID }, idx) => (
-                <tr key={idx}>
-                  {line.map((v, i) => (
-                    <td key={i} title={v}>
-                      <bdi>{v}</bdi>
-                    </td>
-                  ))}
-                  {page !== "startup" && (
+              {filtered.map(({ line, service, p, sessionID, startup }, idx) =>
+                startup ? (
+                  <StartupRow
+                    key={startup.Revision || idx}
+                    item={startup}
+                    onSelect={selectStartup}
+                    t={t}
+                    openWindows={openWindows}
+                  />
+                ) : (
+                  <tr key={idx}>
+                    {line.map((v, i) => (
+                      <td key={i} title={v}>
+                        <bdi>{v}</bdi>
+                      </td>
+                    ))}
                     <td>
                       <div className="tableactions">
                         {sessionID !== undefined && (
@@ -359,9 +368,9 @@ export function Tools({
                         )}
                       </div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                  </tr>
+                ),
+              )}
             </tbody>
           </table>
         )}
@@ -372,6 +381,14 @@ export function Tools({
           {filtered.length} {t("مورد", "entries")}
         </span>
       </div>
+      {selectedStartup && (
+        <StartupDialog
+          t={t}
+          item={selectedStartup}
+          close={() => selectStartup(undefined)}
+          {...{ notify, refresh, openWindows }}
+        />
+      )}
       {confirm && (
         <Confirm
           t={t}
@@ -556,7 +573,7 @@ export function Settings({
         {toggle("compact", t("ردیف‌های فشرده", "Compact rows"))}
       </section>
       <section className="panel">
-        <h2>Rasad 1.0</h2>
+        <h2>Rasad 1.1</h2>
         <p dir="ltr">
           {info?.OS} · {info?.CPU}
         </p>

@@ -80,6 +80,8 @@ export interface Service {
   CanStop: boolean;
 }
 export interface StartupItem {
+  Revision: string;
+  NeedsAdmin: boolean;
   Name: string;
   Command: string;
   Source: string;
@@ -115,6 +117,7 @@ interface API {
   Sessions(): Promise<Session[]>;
   Services(): Promise<Service[]>;
   Connections(): Promise<Connection[]>;
+  ChangeStartup(revision: string, enable: boolean): Promise<void>;
   StartupItems(): Promise<StartupItem[]>;
   Icon(pid: number, stamp: string): Promise<string>;
   Details(pid: number, stamp: string): Promise<Details>;

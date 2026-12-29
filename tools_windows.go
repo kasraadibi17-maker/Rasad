@@ -3,10 +3,7 @@ package main
 import (
 	"fmt"
 	w "golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
-	"os"
 	"path/filepath"
-	"strings"
 	"unsafe"
 )
 
@@ -119,69 +116,6 @@ func (a *App) ChangeService(name string, start bool) error {
 	}
 	var status w.SERVICE_STATUS
 	return w.ControlService(service, w.SERVICE_CONTROL_STOP, &status)
-}
-
-type StartupItem struct{ Name, Command, Scope, Source, State string }
-
-func (a *App) StartupItems() []StartupItem {
-	out := []StartupItem{}
-	for _, source := range []struct {
-		root   registry.Key
-		folder *w.KNOWNFOLDERID
-		scope  string
-	}{
-		{registry.CURRENT_USER, w.FOLDERID_Startup, "user"}, {registry.LOCAL_MACHINE, w.FOLDERID_CommonStartup, "all"},
-	} {
-		const explorer = `SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\`
-		state := func(group, name string) string {
-			k, e := registry.OpenKey(source.root, explorer+group, registry.QUERY_VALUE|registry.WOW64_64KEY)
-			if e != nil {
-				return "unknown"
-			}
-			defer k.Close()
-			b, _, e := k.GetBinaryValue(name)
-			if e != nil || len(b) == 0 {
-				return "unknown"
-			}
-			switch b[0] {
-			case 2, 6:
-				return "enabled"
-			case 3, 7:
-				return "disabled"
-			}
-			return "unknown"
-		}
-		for _, arch := range []uint32{registry.WOW64_64KEY, registry.WOW64_32KEY} {
-			group := "Run"
-			if arch == registry.WOW64_32KEY {
-				if source.root == registry.CURRENT_USER {
-					continue
-				}
-				group = "Run32"
-			}
-			k, e := registry.OpenKey(source.root, `SOFTWARE\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE|arch)
-			if e != nil {
-				continue
-			}
-			names, _ := k.ReadValueNames(-1)
-			for _, name := range names {
-				cmd, _, e := k.GetStringValue(name)
-				if e == nil && cmd != "" {
-					out = append(out, StartupItem{name, cmd, source.scope, group, state(group, name)})
-				}
-			}
-			k.Close()
-		}
-		if path, e := w.KnownFolderPath(source.folder, 0); e == nil {
-			files, _ := os.ReadDir(path)
-			for _, f := range files {
-				if !f.IsDir() && !strings.EqualFold(f.Name(), "desktop.ini") {
-					out = append(out, StartupItem{f.Name(), filepath.Join(path, f.Name()), source.scope, "Startup", state("StartupFolder", f.Name())})
-				}
-			}
-		}
-	}
-	return out
 }
 
 type Session struct {
